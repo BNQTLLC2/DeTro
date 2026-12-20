@@ -10,7 +10,16 @@ import {
   type FeeType,
   type RoomFee,
 } from "./billing";
-import { currentPeriod, isRentPeriod, rentDueISO, rentForPeriod, shiftPeriod, todayVN } from "./format";
+import {
+  currentPeriod,
+  isBeforeMoveIn,
+  isPeriodReached,
+  isRentPeriod,
+  rentDueISO,
+  rentForPeriod,
+  shiftPeriod,
+  todayVN,
+} from "./format";
 import { normalizeAccount, roomVa, type PayTarget, type PaymentPart, type SepayPayload } from "./sepay";
 
 /* ------------------------------ Kiểu dữ liệu ------------------------------ */
@@ -561,6 +570,9 @@ export async function publishInvoice(roomId: number, period: string): Promise<vo
   const room = await getRoom(roomId);
   const inv = await getInvoice(roomId, period);
   if (!room || !inv) throw new Error("Chưa có hóa đơn để công bố.");
+  if (isBeforeMoveIn(period, room.move_in_date, room.billing_day, "other")) {
+    throw new Error("Kỳ này kết thúc trước ngày vào ở của người thuê hiện tại nên không công bố cho người thuê được.");
+  }
   if (!invoiceResult(inv).complete) throw new Error("Cần nhập đủ và đúng số điện và số nước trước khi công bố.");
   if (!inv.published_at) await refreshSnapshot(inv.id, room, period);
   await q("update invoices set published = true, published_at = coalesce(published_at, now()) where id = $1", [inv.id]);
@@ -581,6 +593,9 @@ export async function publishRent(roomId: number, period: string): Promise<void>
   if (!isRentPeriod(period, room.move_in_date, room.rent_cycle)) {
     throw new Error(`Phòng này thu tiền trọ ${room.rent_cycle} tháng một lần, kỳ này không phải kỳ thu.`);
   }
+  if (isBeforeMoveIn(period, room.move_in_date, room.billing_day, "rent")) {
+    throw new Error("Ngày thu tiền trọ của kỳ này không sau ngày vào ở của người thuê hiện tại nên không công bố được.");
+  }
   const inv = await ensureInvoice(room, period);
   // Chưa công bố gì thì lấy tiền trọ hiện tại của phòng; đã công bố thì giữ mức đã chốt.
   if (!inv.rent_published && (!inv.published_at || inv.rent <= 0)) await q("update invoices set rent=$2 where id=$1", [inv.id, rentForPeriod(room, period)]);
@@ -596,6 +611,7 @@ export async function publishRent(roomId: number, period: string): Promise<void>
  * Gọi khi mở trang (không cần tác vụ định kỳ) và từ /api/cron/rent mỗi sáng.
  */
 export async function autoPublishRent(roomId?: number): Promise<number> {
+  await ensureStaleCleanup();
   const today = todayVN();
   const cur = currentPeriod();
   const periods = [shiftPeriod(cur, -1), cur];
@@ -624,6 +640,52 @@ export async function autoPublishRent(roomId?: number): Promise<number> {
   return n;
 }
 
+/**
+ * Hủy công bố các đợt thu mà người thuê không được thấy: kỳ trước ngày vào ở của người thuê hiện tại, và đợt thu chưa tới
+ * (tiền trọ chưa đến ngày thu, chi phí khác chưa tới tháng chốt số). Chỉ đổi trạng thái công bố, giữ nguyên số liệu và
+ * ngày đã thu. Tiền trọ chưa tới được mở lại cho tự công bố đúng ngày thu; tiền trọ kỳ cũ thì không bao giờ tự công bố lại.
+ * Trả về số đợt thu đã hủy công bố.
+ */
+export async function cleanupStaleInvoices(today = todayVN()): Promise<number> {
+  let n = 0;
+  for (const room of await listRooms()) {
+    for (const inv of await listVisibleInvoices(room.id)) {
+      const check = (part: "rent" | "other") => ({
+        old: isBeforeMoveIn(inv.period, room.move_in_date, room.billing_day, part),
+        reached: isPeriodReached(inv.period, room.move_in_date, room.billing_day, part, today),
+      });
+      if (inv.published) {
+        const c = check("other");
+        if (c.old || !c.reached) {
+          await q("update invoices set published = false where id = $1", [inv.id]);
+          n++;
+        }
+      }
+      if (inv.rent_published) {
+        const c = check("rent");
+        if (c.old || !c.reached) {
+          // Kỳ cũ: không tự công bố lại. Kỳ chưa tới: để tự công bố đúng ngày thu.
+          await q("update invoices set rent_published = false, rent_auto_done = $2 where id = $1", [inv.id, c.old]);
+          n++;
+        }
+      }
+    }
+  }
+  return n;
+}
+
+// Dọn đúng một lần sau khi nâng cấp (đánh dấu trong bảng settings), không chạy lại để khỏi hủy công bố của chủ trọ cố ý công bố sớm.
+let staleChecked = false;
+async function ensureStaleCleanup(): Promise<void> {
+  if (staleChecked) return;
+  const done = await q("select 1 from settings where key = 'stale_invoices_cleaned'");
+  if (done.length === 0) {
+    await cleanupStaleInvoices();
+    await q("insert into settings (key, value) values ('stale_invoices_cleaned', $1) on conflict (key) do nothing", [todayVN()]);
+  }
+  staleChecked = true;
+}
+
 export async function unpublishRent(roomId: number, period: string): Promise<void> {
   await q("update invoices set rent_published = false, rent_auto_done = true where room_id = $1 and period = $2", [roomId, period]);
 }
@@ -637,6 +699,7 @@ export async function publishAll(period: string): Promise<number> {
     if (room.is_vacant) continue;
     const inv = invoices.find((i) => i.room_id === room.id);
     if (!inv || inv.published || !invoiceResult(inv).complete) continue;
+    if (isBeforeMoveIn(period, room.move_in_date, room.billing_day, "other")) continue; // kỳ của người thuê trước
     await publishInvoice(room.id, period);
     n++;
   }

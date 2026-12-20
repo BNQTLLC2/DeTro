@@ -1,5 +1,6 @@
 // Chạy toàn bộ luồng với Postgres thật (PGlite chạy trong bộ nhớ).
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { tenantView } from "@/lib/format";
 
 process.env.PGLITE_DIR = ""; // trong bộ nhớ
 delete process.env.DATABASE_URL;
@@ -222,5 +223,80 @@ describe("luồng chủ trọ -> người thuê", () => {
     expect(await Qm.isLoginLocked("5.6.7.8")).toBe(false);
     await Qm.clearLoginFailures("1.2.3.4");
     expect(await Qm.isLoginLocked("1.2.3.4")).toBe(false);
+  });
+
+  describe("hóa đơn người thuê không được thấy: kỳ trước ngày vào ở và kỳ chưa tới", () => {
+    afterEach(() => vi.useRealTimers());
+    const at = (iso: string) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(`${iso}T05:00:00+07:00`));
+    };
+
+    // Phòng như Phòng 101: vào ở 01/11/2026, chốt số ngày 1, thu tiền trọ 3 tháng một lần (kỳ thu đầu: 01/02/2027)
+    async function makeRoom(name: string) {
+      const id = await Qm.createRoom(name);
+      const base = (await Qm.getRoom(id))!;
+      await Qm.saveRoom(id, { ...base, rent: 4000000, rent_cycle: 3, move_in_date: "2026-11-01", billing_day: 1, is_vacant: false });
+      return id;
+    }
+    async function enter(roomId: number, period: string) {
+      await Qm.saveReading(roomId, period, "elec", 0, 100);
+      await Qm.saveReading(roomId, period, "water", 0, 5);
+    }
+
+    it("chủ trọ không công bố được kỳ trước ngày vào ở, 'công bố tất cả' bỏ qua kỳ đó", async () => {
+      const id = await makeRoom("Phòng T1");
+      await enter(id, "2026-11"); // số điện nước của tháng 10/2026
+      await expect(Qm.publishInvoice(id, "2026-11")).rejects.toThrow(/trước ngày vào ở/);
+      await expect(Qm.publishRent(id, "2026-11")).rejects.toThrow(); // không phải kỳ thu (vào ở 11/2026, thu 3 tháng)
+
+      await enter(id, "2026-09");
+      await Qm.publishAll("2026-09");
+      expect((await Qm.getInvoice(id, "2026-09"))!.published).toBe(false);
+
+      await enter(id, "2026-12"); // tháng 11/2026: của người thuê hiện tại
+      await Qm.publishInvoice(id, "2026-12");
+      expect((await Qm.getInvoice(id, "2026-12"))!.published).toBe(true);
+    });
+
+    it("dọn hóa đơn đang bị ẩn: hủy công bố kỳ cũ và kỳ chưa tới, giữ ngày đã thu, tiền trọ chưa tới tự công bố đúng ngày thu", async () => {
+      const { q } = await import("@/lib/db");
+      const id = await makeRoom("Phòng T2");
+      const room = (await Qm.getRoom(id))!;
+
+      // Dữ liệu cũ (trước khi có chặn): kỳ cũ đã công bố và đã thu, kỳ hợp lệ, kỳ chưa tới, tiền trọ công bố sớm
+      for (const p of ["2026-11", "2026-12", "2027-01"]) {
+        await enter(id, p);
+        await q("update invoices set published = true where room_id = $1 and period = $2", [id, p]);
+      }
+      await q("update invoices set paid_at = '2026-11-05' where room_id = $1 and period = '2026-11'", [id]);
+      await Qm.publishRent(id, "2027-02");
+      expect((await Qm.getInvoice(id, "2027-02"))!.rent_published).toBe(true);
+      expect((await Qm.getInvoice(id, "2027-02"))!.rent).toBe(12000000);
+
+      // Người thuê (20/12/2026) chỉ thấy tháng 11/2026 (khóa kỳ 2026-12)
+      at("2026-12-20");
+      const seen = (await Qm.listVisibleInvoices(id))
+        .map((i) => tenantView(room, i))
+        .filter((i) => i !== null)
+        .map((i) => i!.period);
+      expect(seen).toEqual(["2026-12"]);
+
+      expect(await Qm.cleanupStaleInvoices()).toBe(3); // kỳ cũ, kỳ chưa tới, tiền trọ chưa tới
+      const old = (await Qm.getInvoice(id, "2026-11"))!;
+      expect(old.published).toBe(false);
+      expect(old.paid_at).toBe("2026-11-05"); // số liệu và ngày thu vẫn giữ
+      expect((await Qm.getInvoice(id, "2026-12"))!.published).toBe(true);
+      expect((await Qm.getInvoice(id, "2027-01"))!.published).toBe(false);
+      const rent = (await Qm.getInvoice(id, "2027-02"))!;
+      expect(rent.rent_published).toBe(false);
+      expect(rent.rent_auto_done).toBe(false); // mở lại cho tự công bố
+      expect(await Qm.cleanupStaleInvoices()).toBe(0); // chạy lại không đổi gì
+
+      // Đến ngày thu 01/02/2027 thì tiền trọ tự công bố
+      at("2027-02-01");
+      await Qm.autoPublishRent(id);
+      expect((await Qm.getInvoice(id, "2027-02"))!.rent_published).toBe(true);
+    });
   });
 });

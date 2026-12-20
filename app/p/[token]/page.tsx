@@ -17,6 +17,7 @@ import {
   periodName,
   periodShort,
   isPeriod,
+  tenantView,
 } from "@/lib/format";
 import { first, type SP } from "@/lib/params";
 import {
@@ -83,7 +84,11 @@ export default async function TenantPage({
     if (!published && !rent_published) return null;
     return { ...i, published, rent: rent_published ? rent : i.rent, rent_published };
   };
-  const invoices = preview ? rawInvoices.map(asTenantSees).filter((i): i is Invoice => i !== null) : rawInvoices;
+  // Người thuê chỉ thấy các đợt thu thuộc thời gian họ ở và đã tới ngày: bỏ kỳ trước ngày vào ở và kỳ chưa tới,
+  // kể cả khi chủ trọ đã công bố sớm. Xem trước của chủ trọ lọc giống hệt để thấy đúng cái người thuê thấy.
+  const invoices = (preview ? rawInvoices.map(asTenantSees) : rawInvoices)
+    .map((i) => (i ? tenantView(room, i) : null))
+    .filter((i): i is Invoice => i !== null);
   const monthHref = (period: string) => `/p/${token}?m=${period}${preview ? "&preview=1" : ""}`;
   const previewBanner = (inv?: Invoice) => {
     if (!preview) return null;

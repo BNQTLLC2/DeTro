@@ -159,6 +159,61 @@ export function feeDueDate(period: string, billingDay: number, feeDay: number): 
   return dmy(clampDay(ny, nm, f));
 }
 
+/** Ngày chốt số của kỳ `period` dạng YYYY-MM-DD (để so với todayVN). */
+export function billingEndISO(period: string, billingDay: number): string {
+  const [y, m] = period.split("-").map(Number);
+  return clampDay(y, m, billingDay).toISOString().slice(0, 10);
+}
+
+/** Đợt thu: tiền trọ, hoặc chi phí khác (điện, nước, phí, phát sinh). */
+export type CollectPart = "rent" | "other";
+
+/**
+ * Đợt thu của kỳ `period` có thuộc về thời gian trước khi người thuê hiện tại vào ở không.
+ * - Chi phí khác: kỳ có ngày chốt số vào hoặc trước ngày vào ở (số chốt đúng ngày vào ở là số ban đầu của người mới).
+ * - Tiền trọ: ngày thu vào hoặc trước ngày vào ở (kỳ thuê của người mới chưa bắt đầu).
+ * Phòng chưa có ngày vào ở thì không coi là cũ.
+ */
+export function isBeforeMoveIn(period: string, moveInDate: string, billingDay: number, part: CollectPart): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(moveInDate ?? "")) return false;
+  const end = part === "rent" ? rentDueISO(period, moveInDate, billingDay) : billingEndISO(period, billingDay);
+  return end <= moveInDate;
+}
+
+/**
+ * Đợt thu đã tới lúc cho người thuê thấy chưa: tiền trọ từ ngày thu; chi phí khác từ tháng chốt số của kỳ
+ * (khóa kỳ không lớn hơn tháng hiện tại).
+ */
+export function isPeriodReached(
+  period: string,
+  moveInDate: string,
+  billingDay: number,
+  part: CollectPart,
+  today: string = todayVN(),
+): boolean {
+  if (part === "rent") return rentDueISO(period, moveInDate, billingDay) <= today;
+  return period <= today.slice(0, 7);
+}
+
+/**
+ * Phần hóa đơn người thuê được thấy: bỏ đợt thu của kỳ trước ngày vào ở (người thuê trước) và đợt thu chưa tới
+ * (tiền trọ chưa đến ngày thu, chi phí khác chưa tới tháng chốt số), dù chủ trọ đã công bố sớm.
+ * Không còn đợt nào thì trả về null.
+ */
+export function tenantView<T extends { period: string; published: boolean; rent_published: boolean }>(
+  room: { move_in_date: string; billing_day: number },
+  inv: T,
+  today: string = todayVN(),
+): T | null {
+  const ok = (part: CollectPart) =>
+    !isBeforeMoveIn(inv.period, room.move_in_date, room.billing_day, part) &&
+    isPeriodReached(inv.period, room.move_in_date, room.billing_day, part, today);
+  const rent_published = inv.rent_published && ok("rent");
+  const published = inv.published && ok("other");
+  if (!rent_published && !published) return null;
+  return { ...inv, rent_published, published };
+}
+
 /** "2026-11-20" -> "20/11" */
 export function shortDate(iso: string | null | undefined): string {
   if (!iso) return "";
