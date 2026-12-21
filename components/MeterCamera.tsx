@@ -24,6 +24,16 @@ export function MeterCamera({ kind, onCapture, onClose, onNative }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [size, setSize] = useState({ w: 360, h: 640 });
+  // Đèn flash (torch): "none" = máy hoặc trình duyệt không cho bật, "off"/"on" = đang tắt/bật.
+  const [torch, setTorch] = useState<"none" | "off" | "on">("none");
+  const [hint, setHint] = useState("");
+
+  // Thông báo ngắn về đèn flash tự tắt sau vài giây.
+  useEffect(() => {
+    if (!hint) return;
+    const id = setTimeout(() => setHint(""), 4000);
+    return () => clearTimeout(id);
+  }, [hint]);
 
   const stop = useCallback(() => {
     streamRef.current?.getTracks().forEach((t) => t.stop());
@@ -64,6 +74,13 @@ export function MeterCamera({ kind, onCapture, onClose, onNative }: Props) {
         } catch {
           /* không chỉnh được nét */
         }
+        // Đèn flash chỉ có ở một số máy/trình duyệt (thường là Chrome trên Android, iPhone thì không).
+        try {
+          const caps = (stream.getVideoTracks()[0].getCapabilities?.() ?? {}) as MediaTrackCapabilities & { torch?: boolean };
+          if (caps.torch && !cancelled) setTorch("off");
+        } catch {
+          /* không đọc được khả năng của camera */
+        }
         const v = videoRef.current;
         if (v) {
           v.srcObject = stream;
@@ -90,6 +107,21 @@ export function MeterCamera({ kind, onCapture, onClose, onNative }: Props) {
   const fs = Math.min(size.w * 0.88, size.h * 0.62);
   const fx = (size.w - fs) / 2;
   const fy = Math.max(64, (size.h - fs) / 2 - size.h * 0.05);
+
+  async function toggleTorch() {
+    if (torch === "none") {
+      setHint("Máy hoặc trình duyệt này không cho bật đèn flash trong trang. Hãy bật đèn phòng hoặc dùng camera mặc định của máy.");
+      return;
+    }
+    const next = torch === "off";
+    try {
+      await streamRef.current?.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: next } as MediaTrackConstraintSet] });
+      setTorch(next ? "on" : "off");
+      setHint("");
+    } catch {
+      setHint("Không bật được đèn flash. Thử lại hoặc bật đèn phòng.");
+    }
+  }
 
   function snap() {
     const v = videoRef.current;
@@ -171,15 +203,37 @@ export function MeterCamera({ kind, onCapture, onClose, onNative }: Props) {
           </div>
         </div>
       ) : (
-        <button
-          type="button"
-          onClick={snap}
-          disabled={!ready}
-          aria-label="Chụp"
-          className="absolute bottom-6 left-1/2 size-[72px] -translate-x-1/2 rounded-full border-4 border-white bg-white/25 disabled:opacity-40"
-        >
-          <span className="mx-auto block size-[52px] rounded-full bg-white" />
-        </button>
+        <>
+          {hint ? (
+            <p role="status" className="absolute inset-x-4 bottom-28 rounded-xl bg-black/85 px-3 py-2 text-center text-sm">
+              {hint}
+            </p>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => void toggleTorch()}
+            disabled={!ready}
+            aria-pressed={torch === "on"}
+            aria-label={torch === "on" ? "Tắt đèn flash" : "Bật đèn flash"}
+            className={`absolute bottom-[34px] left-5 flex min-h-12 items-center gap-1.5 rounded-full px-4 text-sm font-semibold disabled:opacity-40 ${
+              torch === "on" ? "bg-yellow-300 text-black" : torch === "none" ? "bg-white/15 text-white/60" : "bg-white/25 text-white"
+            }`}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M13 2 4 14h6l-1 8 9-12h-6z" />
+            </svg>
+            Flash
+          </button>
+          <button
+            type="button"
+            onClick={snap}
+            disabled={!ready}
+            aria-label="Chụp"
+            className="absolute bottom-6 left-1/2 size-[72px] -translate-x-1/2 rounded-full border-4 border-white bg-white/25 disabled:opacity-40"
+          >
+            <span className="mx-auto block size-[52px] rounded-full bg-white" />
+          </button>
+        </>
       )}
     </div>
   );

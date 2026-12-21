@@ -85,7 +85,7 @@ describe("readMeter: chọn Gemini hay Groq theo khóa", () => {
     const fetchMock = vi.fn(async () => json(gem('{"readable":true,"digits":"00060.0"}')));
     vi.stubGlobal("fetch", fetchMock);
     const r = await readMeter("QUJD", "image/jpeg", "elec");
-    expect(r).toEqual({ ok: true, reading: 60, raw: "00060.0" });
+    expect(r).toEqual({ ok: true, reading: 60, raw: "00060.0", by: "Gemini" });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent");

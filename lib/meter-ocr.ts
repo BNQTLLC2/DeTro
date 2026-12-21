@@ -1,7 +1,7 @@
 // Đọc số trên ảnh đồng hồ điện/nước bằng mô hình thị giác của Groq (rất nhanh, có gói miễn phí).
 // Khóa API chỉ nằm ở máy chủ (biến GROQ_API_KEY), trình duyệt không bao giờ thấy.
 export type MeterKind = "elec" | "water";
-export type MeterResult = { ok: true; reading: number; unsure?: true; raw?: string } | { ok: false; code: "no_key" | "quota" | "unreadable" | "error"; message: string };
+export type MeterResult = { ok: true; reading: number; unsure?: true; raw?: string; /** Nhà cung cấp đã đọc ảnh (Gemini hoặc Groq). */ by?: string } | { ok: false; code: "no_key" | "quota" | "unreadable" | "error"; message: string };
 
 const DEFAULT_MODEL = "qwen/qwen3.8-27b";
 
@@ -202,7 +202,7 @@ export async function readMeterGemini(base64: string, mime: string, kind: MeterK
     }
     const raw1: unknown = await res.json();
     const first = parseModelReply(raw1, kind);
-    if (first.ok) return { ...first, raw: digitsOf(raw1) };
+    if (first.ok) return { ...first, raw: digitsOf(raw1), by: "Gemini" };
     // Lần đầu không đọc được: thử thêm một lần với mức suy nghĩ cao hơn (chậm hơn nhưng đọc ảnh khó tốt hơn),
     // chỉ khi còn đủ thời gian trong giới hạn 30 giây của máy chủ.
     let last = raw1;
@@ -221,7 +221,7 @@ export async function readMeterGemini(base64: string, mime: string, kind: MeterK
         if (retry.ok) {
           const raw2: unknown = await retry.json();
           const second = parseModelReply(raw2, kind);
-          if (second.ok) return { ...second, raw: digitsOf(raw2) };
+          if (second.ok) return { ...second, raw: digitsOf(raw2), by: "Gemini" };
           last = raw2;
         }
       } catch {
@@ -305,7 +305,7 @@ export async function readMeterGroq(base64: string, mime: string, kind: MeterKin
     }
     const raw1: unknown = await res.json();
     const first = parseGroqReply(raw1, kind);
-    if (first.ok) return { ...first, raw: digitsOf(raw1) };
+    if (first.ok) return { ...first, raw: digitsOf(raw1), by: "Groq" };
     // Lần đầu không đọc được: thử thêm một lần ở chế độ "suy nghĩ" (chậm hơn nhưng đọc ảnh khó tốt hơn),
     // chỉ khi còn đủ thời gian trong giới hạn 30 giây của máy chủ.
     let last = raw1;
@@ -316,7 +316,7 @@ export async function readMeterGroq(base64: string, mime: string, kind: MeterKin
         if (retry.ok) {
           const raw2: unknown = await retry.json();
           const second = parseGroqReply(raw2, kind);
-          if (second.ok) return { ...second, raw: digitsOf(raw2) };
+          if (second.ok) return { ...second, raw: digitsOf(raw2), by: "Groq" };
           last = raw2;
         }
       } catch {

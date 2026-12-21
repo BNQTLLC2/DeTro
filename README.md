@@ -80,10 +80,10 @@ Trang Tổng quan cảnh báo các phòng đang thuê mà chưa có biến `VA_.
 
 Cách hoạt động:
 
-- Bấm nút chụp ở ô điện hoặc nước: camera mở toàn màn hình có khung ngắm vuông, căn mặt đồng hồ vừa khung rồi chụp. Trình duyệt không cho mở camera trong trang thì dùng camera mặc định của máy.
+- Bấm nút chụp ở ô điện hoặc nước: camera mở toàn màn hình có khung ngắm vuông, căn mặt đồng hồ vừa khung rồi chụp. Trình duyệt không cho mở camera trong trang thì dùng camera mặc định của máy. Nút **Flash** ở góc dưới bên trái bật/tắt đèn pin để chụp nơi thiếu sáng; đèn chỉ bật được trên máy và trình duyệt hỗ trợ (thường là Chrome trên Android, iPhone thường không), không hỗ trợ thì bấm sẽ có gợi ý.
 - Ảnh được cắt đúng vùng trong khung, thu nhỏ tối đa 1600px, gửi tới `/api/meter-read` (chỉ chủ trọ đã đăng nhập dùng được) rồi chuyển cho Gemini hoặc Groq đọc. Hệ thống không lưu ảnh.
 - Đồng hồ điện: lấy hàng số lớn phía trên (kWh, có chữ số thập phân). Đồng hồ nước cơ: chỉ lấy các chữ số đen (số khối nguyên), bỏ chữ số đỏ.
-- Số đọc được chỉ **điền vào ô số cuối**, bạn vẫn phải kiểm tra rồi bấm lưu. Khi mô hình không chắc, số được đánh dấu để bạn soát lại.
+- Số đọc được chỉ **điền vào ô số cuối**, bạn vẫn phải kiểm tra rồi bấm lưu. Khi mô hình không chắc, số được đánh dấu để bạn soát lại. Dưới ảnh có dòng "Gemini (hoặc Groq) đọc ra chuỗi số: …" cho biết nhà cung cấp nào vừa đọc và chuỗi số thô, để đối chiếu với đồng hồ.
 - Cảnh báo khi mức dùng bất thường (gấp từ 4 lần kỳ trước và chênh đáng kể, hoặc từ 3.000 kWh / 300 m³ trở lên); với mức gấp nhiều lần kỳ trước, nút lưu đổi thành "Lưu dù sao".
 - Hết hạn mức miễn phí, mạng chậm hoặc ảnh mờ thì có thông báo rõ và bạn nhập tay.
 
