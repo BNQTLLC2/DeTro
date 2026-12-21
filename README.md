@@ -67,15 +67,21 @@ Trang Tổng quan cảnh báo các phòng đang thuê mà chưa có biến `VA_.
 
 Ở trang **Nhập số**, thay vì gõ tay, chủ trọ chụp ảnh đồng hồ điện hoặc nước để hệ thống tự điền số cuối.
 
-1. Lấy khóa API của Groq (có gói miễn phí) và đặt biến môi trường trên Vercel:
-   - `GROQ_API_KEY`: khóa API (chỉ nằm ở máy chủ, trình duyệt không thấy).
-   - `GROQ_MODEL`: tên mô hình thị giác (tùy chọn, mặc định `qwen/qwen3.8-27b`).
-2. Redeploy. Không đặt khóa thì chức năng chụp báo "chưa cấu hình" và bạn vẫn nhập tay bình thường.
+1. Chọn một trong hai nhà cung cấp (đều có gói miễn phí) và đặt biến môi trường trên Vercel. Khóa chỉ nằm ở máy chủ, trình duyệt không thấy.
+   - **Gemini** (tạo khóa ở aistudio.google.com, mục Get API key):
+     - `GEMINI_API_KEY`: khóa API.
+     - `GEMINI_MODEL`: tên mô hình (tùy chọn, mặc định `gemini-3.8-flash`). Muốn nhanh và rẻ hơn thì thử `gemini-3.5-flash-lite`.
+   - **Groq** (tạo khóa ở console.groq.com):
+     - `GROQ_API_KEY`: khóa API.
+     - `GROQ_MODEL`: tên mô hình thị giác (tùy chọn, mặc định `qwen/qwen3.8-27b`).
+   - Có `GEMINI_API_KEY` thì hệ thống dùng Gemini (dù có `GROQ_API_KEY` hay không); chỉ có `GROQ_API_KEY` thì dùng Groq. Muốn quay lại Groq thì xóa `GEMINI_API_KEY`.
+   - Hạn mức miễn phí và mô hình nào được dùng miễn phí tùy tài khoản và thay đổi theo thời gian, xem trong Google AI Studio hoặc console.groq.com.
+2. Redeploy. Không đặt khóa nào thì chức năng chụp báo "chưa cấu hình" và bạn vẫn nhập tay bình thường.
 
 Cách hoạt động:
 
 - Bấm nút chụp ở ô điện hoặc nước: camera mở toàn màn hình có khung ngắm vuông, căn mặt đồng hồ vừa khung rồi chụp. Trình duyệt không cho mở camera trong trang thì dùng camera mặc định của máy.
-- Ảnh được cắt đúng vùng trong khung, thu nhỏ tối đa 1600px, gửi tới `/api/meter-read` (chỉ chủ trọ đã đăng nhập dùng được) rồi chuyển cho Groq đọc. Hệ thống không lưu ảnh.
+- Ảnh được cắt đúng vùng trong khung, thu nhỏ tối đa 1600px, gửi tới `/api/meter-read` (chỉ chủ trọ đã đăng nhập dùng được) rồi chuyển cho Gemini hoặc Groq đọc. Hệ thống không lưu ảnh.
 - Đồng hồ điện: lấy hàng số lớn phía trên (kWh, có chữ số thập phân). Đồng hồ nước cơ: chỉ lấy các chữ số đen (số khối nguyên), bỏ chữ số đỏ.
 - Số đọc được chỉ **điền vào ô số cuối**, bạn vẫn phải kiểm tra rồi bấm lưu. Khi mô hình không chắc, số được đánh dấu để bạn soát lại.
 - Cảnh báo khi mức dùng bất thường (gấp từ 4 lần kỳ trước và chênh đáng kể, hoặc từ 3.000 kWh / 300 m³ trở lên); với mức gấp nhiều lần kỳ trước, nút lưu đổi thành "Lưu dù sao".

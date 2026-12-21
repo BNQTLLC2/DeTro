@@ -12,7 +12,7 @@ Web giúp chủ trọ nhập chỉ số điện/nước hàng tháng, tự tính
 ## 3. Tech stack
 - Next.js (App Router) + TypeScript + Tailwind CSS
 - Database: Neon Postgres (qua Vercel Marketplace), truy vấn SQL trực tiếp bằng `@neondatabase/serverless` (không dùng ORM). Bảng và dữ liệu khởi tạo tự tạo ở lần truy vấn đầu. Chạy thử cục bộ không có `DATABASE_URL` thì dùng PGlite (Postgres trong Node, lưu ở `.data/`)
-- Deploy: Vercel. Biến môi trường bắt buộc: `DATABASE_URL`, `ADMIN_PASSWORD`, `SESSION_SECRET`. Tùy chọn: `BANK_CODE`, `BANK_HOLDER`, `VA_<tên phòng>`, `SEPAY_API_KEY`, `CRON_SECRET`, `ADMIN_LOGIN_PATH`, `HIDDEN_REDIRECT_URL`, `GROQ_API_KEY`, `GROQ_MODEL`
+- Deploy: Vercel. Biến môi trường bắt buộc: `DATABASE_URL`, `ADMIN_PASSWORD`, `SESSION_SECRET`. Tùy chọn: `BANK_CODE`, `BANK_HOLDER`, `VA_<tên phòng>`, `SEPAY_API_KEY`, `CRON_SECRET`, `ADMIN_LOGIN_PATH`, `HIDDEN_REDIRECT_URL`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `GROQ_API_KEY`, `GROQ_MODEL`
 - Xác thực chủ trọ: so khớp mật khẩu với `ADMIN_PASSWORD`, lưu phiên bằng cookie httpOnly đã ký. Cần giới hạn số lần đăng nhập sai
 - Không dùng Google Sheets (đã chọn Neon). Có thể thêm xuất sang Sheet/Excel sau
 
@@ -118,7 +118,7 @@ Web giúp chủ trọ nhập chỉ số điện/nước hàng tháng, tự tính
 
 ## 16. Đọc số đồng hồ bằng ảnh (bổ sung, tùy chọn)
 - Ở form nhập số điện/nước, chủ trọ chụp ảnh đồng hồ bằng camera toàn màn hình có khung ngắm vuông (không hỗ trợ thì dùng camera mặc định của máy). Ảnh được cắt đúng khung, thu nhỏ tối đa 1600px.
-- Ảnh gửi tới `POST /api/meter-read` (chỉ chủ trọ đã đăng nhập, ảnh tối đa khoảng 2,2MB), máy chủ gọi mô hình thị giác của Groq (`GROQ_API_KEY`, `GROQ_MODEL`, mặc định `qwen/qwen3.8-27b`) và chỉ trả về số đọc được. Không lưu ảnh.
+- Ảnh gửi tới `POST /api/meter-read` (chỉ chủ trọ đã đăng nhập, ảnh tối đa khoảng 2,2MB), máy chủ gọi mô hình thị giác và chỉ trả về số đọc được. Có `GEMINI_API_KEY` thì dùng Gemini (`GEMINI_MODEL`, mặc định `gemini-3.8-flash`), không thì dùng Groq (`GROQ_API_KEY`, `GROQ_MODEL`, mặc định `qwen/qwen3.8-27b`). Hai bên dùng chung lời nhắc và cách kiểm tra kết quả. Không lưu ảnh.
 - Điện: lấy hàng số lớn phía trên (kWh, có phần thập phân). Nước cơ: chỉ lấy chữ số đen, bỏ vách ngăn nghiêng giữa các ô.
 - Số đọc được chỉ điền vào ô số cuối, chủ trọ kiểm tra rồi mới lưu; mô hình không chắc thì đánh dấu để soát lại. Cảnh báo khi mức dùng bất thường (gấp từ 4 lần kỳ trước, hoặc từ 3.000 kWh / 300 m³).
-- Không có khóa, hết hạn mức (429), ảnh mờ hoặc lỗi mạng thì báo rõ và nhập tay như bình thường.
+- Không có khóa nào, hết hạn mức (429), ảnh mờ hoặc lỗi mạng thì báo rõ và nhập tay như bình thường.

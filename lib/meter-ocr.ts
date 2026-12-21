@@ -78,17 +78,30 @@ export function parseReadingJson(text: string, kind?: MeterKind): MeterResult {
   }
 }
 
-/** Phản hồi của Groq (chat.completions, định dạng giống OpenAI). */
-export function parseGroqReply(data: unknown, kind?: MeterKind): MeterResult {
-  const d = data as { choices?: { message?: { content?: string } }[] };
-  return parseReadingJson(d?.choices?.[0]?.message?.content ?? "", kind);
+/** Lấy đoạn chữ mô hình trả về, từ phản hồi của Groq (chat.completions, giống OpenAI) hoặc Gemini (generateContent). */
+export function replyText(data: unknown): string {
+  const d = data as {
+    choices?: { message?: { content?: string } }[];
+    candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
+  };
+  const parts = d?.candidates?.[0]?.content?.parts;
+  // Gemini: ghép các phần chữ, bỏ phần "suy nghĩ" nếu có.
+  if (Array.isArray(parts)) return parts.filter((p) => !p?.thought).map((p) => p?.text ?? "").join("");
+  return d?.choices?.[0]?.message?.content ?? "";
 }
+
+/** Đọc số từ phản hồi của mô hình (Groq hoặc Gemini). */
+export function parseModelReply(data: unknown, kind?: MeterKind): MeterResult {
+  return parseReadingJson(replyText(data), kind);
+}
+/** Tên cũ, giữ để các nơi đang dùng không phải đổi. */
+export const parseGroqReply = parseModelReply;
+export const parseGeminiReply = parseModelReply;
 
 /** Chuỗi chữ số thô mô hình đã trả (ví dụ "0097"), để hiển thị cho người dùng đối chiếu với ảnh. */
 function digitsOf(raw: unknown): string | undefined {
   try {
-    const d = raw as { choices?: { message?: { content?: string } }[] };
-    const m = /\{[\s\S]*\}/.exec(d?.choices?.[0]?.message?.content ?? "");
+    const m = /\{[\s\S]*\}/.exec(replyText(raw));
     const j = JSON.parse(m ? m[0] : "") as { digits?: unknown };
     return typeof j.digits === "string" ? j.digits.slice(0, 20) : undefined;
   } catch {
@@ -97,21 +110,140 @@ function digitsOf(raw: unknown): string | undefined {
 }
 
 /** Gắn vài chữ mô hình đã trả vào thông báo "không đọc được", để biết nó thấy gì (hoặc trả rỗng) khi gỡ lỗi. */
-function withDebug(r: MeterResult, raw: unknown): MeterResult {
+function withDebug(r: MeterResult, raw: unknown, who = "Groq"): MeterResult {
   if (r.ok) return r;
-  const d = raw as { choices?: { message?: { content?: string } }[] };
-  const t = String(d?.choices?.[0]?.message?.content ?? "").replace(/\s+/g, " ").trim().slice(0, 100);
-  return { ...r, message: `${r.message} [Groq trả: ${t || "rỗng"}]` };
+  const t = replyText(raw).replace(/\s+/g, " ").trim().slice(0, 100);
+  return { ...r, message: `${r.message} [${who} trả: ${t || "rỗng"}]` };
+}
+
+const NO_KEY: MeterResult = {
+  ok: false,
+  code: "no_key",
+  message: "Chưa cấu hình GEMINI_API_KEY (hoặc GROQ_API_KEY) nên chưa đọc ảnh được. Hãy nhập tay.",
+};
+
+/**
+ * Đọc số trên ảnh đồng hồ. Có GEMINI_API_KEY thì dùng Gemini, không thì dùng Groq (GROQ_API_KEY).
+ * Cả hai đều dùng chung lời nhắc và cách kiểm tra kết quả; trả lời chỉ điền vào ô, người dùng vẫn đối chiếu ảnh.
+ */
+export async function readMeter(base64: string, mime: string, kind: MeterKind): Promise<MeterResult> {
+  if ((process.env.GEMINI_API_KEY ?? "").trim()) return readMeterGemini(base64, mime, kind);
+  return readMeterGroq(base64, mime, kind);
+}
+
+export const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
+
+// Nhớ trong bộ nhớ máy chủ: nếu Gemini đã từ chối "thinkingConfig" thì các lần sau bỏ luôn tham số đó.
+let skipGeminiThinking = false;
+
+/** Gemini (Google AI Studio, có gói miễn phí). Khóa chỉ nằm ở máy chủ (GEMINI_API_KEY), mô hình đổi bằng GEMINI_MODEL. */
+export async function readMeterGemini(base64: string, mime: string, kind: MeterKind): Promise<MeterResult> {
+  const key = (process.env.GEMINI_API_KEY ?? "").trim();
+  if (!key) return NO_KEY;
+  const model = (process.env.GEMINI_MODEL ?? "").trim() || DEFAULT_GEMINI_MODEL;
+  const call = (thinking: boolean, timeoutMs = 14_000) =>
+    fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-goog-api-key": key },
+      body: JSON.stringify({
+        contents: [
+          {
+            role: "user",
+            parts: [{ text: meterPrompt(kind) }, { inline_data: { mime_type: mime, data: base64 } }],
+          },
+        ],
+        generationConfig: {
+          responseMimeType: "application/json",
+          // Đáp án chỉ là một đoạn JSON ngắn; để mức suy nghĩ thấp nhất mô hình cho phép (gemini-3.8-flash không có "minimal").
+          ...(thinking ? { thinkingConfig: { thinkingLevel: "low" } } : {}),
+          maxOutputTokens: 2048,
+        },
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  const t0 = Date.now();
+  try {
+    let thinking = !skipGeminiThinking;
+    let res = await call(thinking);
+    let rejected = "";
+    if (res.status === 400 && thinking) {
+      rejected = (await res.clone().text().catch(() => "")).replace(/\s+/g, " ").slice(0, 200);
+      // 400 vì khóa sai cũng trả mã này; chỉ thử lại không kèm thinkingConfig khi lời từ chối nhắc tới nó.
+      if (/thinking/i.test(rejected)) {
+        skipGeminiThinking = true;
+        thinking = false;
+        res = await call(thinking);
+      }
+    }
+    if (res.status === 503 || res.status === 500) {
+      await new Promise((r) => setTimeout(r, 1_000));
+      res = await call(thinking);
+    }
+    if (res.status === 429) {
+      return { ok: false, code: "quota", message: "Gemini báo hết hạn mức miễn phí lúc này. Hãy nhập tay hoặc thử lại sau ít phút." };
+    }
+    if (!res.ok) {
+      let detail = "";
+      try {
+        const j = (await res.json()) as { error?: { message?: string } };
+        detail = (j.error?.message ?? "").replace(/\s+/g, " ").slice(0, 160);
+      } catch {
+        /* không có JSON */
+      }
+      const why =
+        res.status === 401 || res.status === 403 || /api key/i.test(detail)
+          ? "khóa GEMINI_API_KEY sai, bị thu hồi hoặc chưa được phép dùng"
+          : res.status === 404
+            ? `không tìm thấy mô hình "${model}" (kiểm tra GEMINI_MODEL)`
+            : res.status === 400
+              ? `mô hình "${model}" từ chối yêu cầu${rejected ? ` (${rejected})` : ""}`
+              : "Gemini đang lỗi hoặc quá tải";
+      return { ok: false, code: "error", message: `Gemini trả lỗi mã ${res.status}: ${why}.${detail ? ` Gemini nói: ${detail}` : ""}` };
+    }
+    const raw1: unknown = await res.json();
+    const first = parseModelReply(raw1, kind);
+    if (first.ok) return { ...first, raw: digitsOf(raw1) };
+    // Lần đầu không đọc được: thử thêm một lần với mức suy nghĩ cao hơn (chậm hơn nhưng đọc ảnh khó tốt hơn),
+    // chỉ khi còn đủ thời gian trong giới hạn 30 giây của máy chủ.
+    let last = raw1;
+    const left = 27_000 - (Date.now() - t0);
+    if (left > 4_000 && thinking) {
+      try {
+        const retry = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-goog-api-key": key },
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: [{ text: meterPrompt(kind) }, { inline_data: { mime_type: mime, data: base64 } }] }],
+            generationConfig: { responseMimeType: "application/json", thinkingConfig: { thinkingLevel: "high" }, maxOutputTokens: 4096 },
+          }),
+          signal: AbortSignal.timeout(left),
+        });
+        if (retry.ok) {
+          const raw2: unknown = await retry.json();
+          const second = parseModelReply(raw2, kind);
+          if (second.ok) return { ...second, raw: digitsOf(raw2) };
+          last = raw2;
+        }
+      } catch {
+        /* lần thử lại quá chậm hoặc mất mạng: giữ kết quả lần đầu */
+      }
+    }
+    return withDebug(first, last, "Gemini");
+  } catch (err) {
+    const e = err as { name?: string; message?: string };
+    if (e?.name === "TimeoutError" || e?.name === "AbortError") {
+      return { ok: false, code: "error", message: `Gemini trả lời quá chậm (đã chờ ${Math.round((Date.now() - t0) / 1000)} giây, mô hình ${model}). Bấm Chụp lại hoặc nhập tay.` };
+    }
+    return { ok: false, code: "error", message: `Máy chủ không gọi được Gemini${e?.message ? ` (${e.message.slice(0, 100)})` : ""}.` };
+  }
 }
 
 // Nhớ trong bộ nhớ máy chủ: nếu mô hình đã từ chối "reasoning_effort" thì các lần sau bỏ luôn tham số đó, khỏi tốn thêm một lượt gọi.
 let skipNoThinking = false;
 
-export async function readMeter(base64: string, mime: string, kind: MeterKind): Promise<MeterResult> {
+export async function readMeterGroq(base64: string, mime: string, kind: MeterKind): Promise<MeterResult> {
   const key = process.env.GROQ_API_KEY;
-  if (!key) {
-    return { ok: false, code: "no_key", message: "Chưa cấu hình GROQ_API_KEY nên chưa đọc ảnh được. Hãy nhập tay." };
-  }
+  if (!key) return NO_KEY;
   const model = process.env.GROQ_MODEL || DEFAULT_MODEL;
   const call = (noThinking: boolean, timeoutMs = 12_000) =>
     fetch("https://api.groq.com/openai/v1/chat/completions", {
