@@ -570,9 +570,6 @@ export async function publishInvoice(roomId: number, period: string): Promise<vo
   const room = await getRoom(roomId);
   const inv = await getInvoice(roomId, period);
   if (!room || !inv) throw new Error("Chưa có hóa đơn để công bố.");
-  if (isBeforeMoveIn(period, room.move_in_date, room.billing_day, "other")) {
-    throw new Error("Kỳ này kết thúc trước ngày vào ở của người thuê hiện tại nên không công bố cho người thuê được.");
-  }
   if (!invoiceResult(inv).complete) throw new Error("Cần nhập đủ và đúng số điện và số nước trước khi công bố.");
   if (!inv.published_at) await refreshSnapshot(inv.id, room, period);
   await q("update invoices set published = true, published_at = coalesce(published_at, now()) where id = $1", [inv.id]);
@@ -592,9 +589,6 @@ export async function publishRent(roomId: number, period: string): Promise<void>
   if (room.rent <= 0) throw new Error("Phòng này chưa có tiền trọ. Nhập tiền trọ ở trang phòng trước.");
   if (!isRentPeriod(period, room.move_in_date, room.rent_cycle)) {
     throw new Error(`Phòng này thu tiền trọ ${room.rent_cycle} tháng một lần, kỳ này không phải kỳ thu.`);
-  }
-  if (isBeforeMoveIn(period, room.move_in_date, room.billing_day, "rent")) {
-    throw new Error("Ngày thu tiền trọ của kỳ này không sau ngày vào ở của người thuê hiện tại nên không công bố được.");
   }
   const inv = await ensureInvoice(room, period);
   // Chưa công bố gì thì lấy tiền trọ hiện tại của phòng; đã công bố thì giữ mức đã chốt.
@@ -699,7 +693,6 @@ export async function publishAll(period: string): Promise<number> {
     if (room.is_vacant) continue;
     const inv = invoices.find((i) => i.room_id === room.id);
     if (!inv || inv.published || !invoiceResult(inv).complete) continue;
-    if (isBeforeMoveIn(period, room.move_in_date, room.billing_day, "other")) continue; // kỳ của người thuê trước
     await publishInvoice(room.id, period);
     n++;
   }

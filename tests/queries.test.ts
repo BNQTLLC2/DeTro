@@ -244,19 +244,22 @@ describe("luồng chủ trọ -> người thuê", () => {
       await Qm.saveReading(roomId, period, "water", 0, 5);
     }
 
-    it("chủ trọ không công bố được kỳ trước ngày vào ở, 'công bố tất cả' bỏ qua kỳ đó", async () => {
+    it("chủ trọ vẫn công bố được kỳ cũ, nhưng người thuê không thấy", async () => {
       const id = await makeRoom("Phòng T1");
-      await enter(id, "2026-11"); // số điện nước của tháng 10/2026
-      await expect(Qm.publishInvoice(id, "2026-11")).rejects.toThrow(/trước ngày vào ở/);
-      await expect(Qm.publishRent(id, "2026-11")).rejects.toThrow(); // không phải kỳ thu (vào ở 11/2026, thu 3 tháng)
-
-      await enter(id, "2026-09");
-      await Qm.publishAll("2026-09");
-      expect((await Qm.getInvoice(id, "2026-09"))!.published).toBe(false);
+      const room = (await Qm.getRoom(id))!;
+      await enter(id, "2026-11"); // số điện nước của tháng 10/2026, trước ngày vào ở
+      await Qm.publishInvoice(id, "2026-11");
+      expect((await Qm.getInvoice(id, "2026-11"))!.published).toBe(true);
 
       await enter(id, "2026-12"); // tháng 11/2026: của người thuê hiện tại
       await Qm.publishInvoice(id, "2026-12");
-      expect((await Qm.getInvoice(id, "2026-12"))!.published).toBe(true);
+
+      at("2026-12-20");
+      const seen = (await Qm.listVisibleInvoices(id))
+        .map((i) => tenantView(room, i))
+        .filter((i) => i !== null)
+        .map((i) => i!.period);
+      expect(seen).toEqual(["2026-12"]);
     });
 
     it("dọn hóa đơn đang bị ẩn: hủy công bố kỳ cũ và kỳ chưa tới, giữ ngày đã thu, tiền trọ chưa tới tự công bố đúng ngày thu", async () => {
@@ -282,7 +285,8 @@ describe("luồng chủ trọ -> người thuê", () => {
         .map((i) => i!.period);
       expect(seen).toEqual(["2026-12"]);
 
-      expect(await Qm.cleanupStaleInvoices()).toBe(3); // kỳ cũ, kỳ chưa tới, tiền trọ chưa tới
+      // Ít nhất 3 đợt của phòng này (kỳ cũ, kỳ chưa tới, tiền trọ chưa tới); dọn cả phòng khác nên có thể nhiều hơn
+      expect(await Qm.cleanupStaleInvoices()).toBeGreaterThanOrEqual(3);
       const old = (await Qm.getInvoice(id, "2026-11"))!;
       expect(old.published).toBe(false);
       expect(old.paid_at).toBe("2026-11-05"); // số liệu và ngày thu vẫn giữ
