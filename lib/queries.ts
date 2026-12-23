@@ -618,6 +618,18 @@ export async function autoPublishRent(roomId?: number): Promise<number> {
     [periods],
   );
   const skip = new Set(done.map((r) => `${r.room_id}|${r.period}`));
+  // Tiền trọ đã công bố nhưng chưa đóng mà lệch với giá/chu kỳ hiện tại của phòng (ví dụ đổi từ thu 1 tháng sang 3 tháng):
+  // cập nhật lại cho đúng. Hóa đơn đã đóng tiền thì giữ nguyên.
+  const unpaid = await q(
+    "select id, room_id, period, rent from invoices where period = any($1) and rent_published = true and rent_paid_at is null",
+    [periods],
+  );
+  for (const inv of unpaid) {
+    const room = rooms.find((r) => r.id === inv.room_id);
+    if (!room || !isRentPeriod(inv.period, room.move_in_date, room.rent_cycle)) continue;
+    const want = rentForPeriod(room, inv.period);
+    if (want > 0 && inv.rent !== want) await q("update invoices set rent = $2 where id = $1", [inv.id, want]);
+  }
   let n = 0;
   for (const room of rooms) {
     const cycle = Math.max(room.rent_cycle || 1, 1);

@@ -196,6 +196,12 @@ describe("luồng chủ trọ -> người thuê", () => {
       expect(dec.rent).toBe(3000000);
       expect(await Qm.getInvoice(quarterly.id, "2027-04")).toBeNull(); // thu 15/03/2027, chưa tới
 
+      // Tiền trọ đã công bố theo mức cũ (thu 1 tháng) mà chưa đóng thì tự cập nhật theo chu kỳ hiện tại
+      const { q } = await import("@/lib/db");
+      await q("update invoices set rent = 1000000 where id = $1", [dec.id]);
+      await Qm.autoPublishRent(quarterly.id);
+      expect((await Qm.getInvoice(quarterly.id, "2027-01"))!.rent).toBe(3000000);
+
       // Chủ trọ không công bố tay được ở kỳ không thu
       await expect(Qm.publishRent(quarterly.id, "2026-11")).rejects.toThrow(/3 tháng/);
 
