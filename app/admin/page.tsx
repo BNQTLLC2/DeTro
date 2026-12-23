@@ -6,6 +6,7 @@ import {
   moneyD,
   currentPeriod,
   feeDueDate,
+  isBeforeMoveIn,
   rentDueDate,
   rentForPeriod,
   rentLabel,
@@ -51,7 +52,7 @@ const roomLabel = (name: string) => `Phòng ${name.trim().replace(/^Phòng\s*/i,
 
 type Status = "vacant" | "pending" | "draft" | "unpaid" | "paid";
 
-/** Một đợt thu của phòng: tiền trọ (thu theo ngày vào ở) hoặc chi phí khác (thu ngày cố định). */
+/** Một đợt thu của phòng: tiền trọ (thu trước, đầu kỳ thuê) hoặc chi phí khác (thu ngày cố định). */
 type PartInfo = {
   key: "rent" | "other";
   label: string;
@@ -67,13 +68,15 @@ function rentPart(room: Room, inv: Invoice | undefined, period: string): PartInf
   // Phòng thu 3 tháng một lần: kỳ không thu thì rentForPeriod = 0 và không hiện đợt tiền trọ.
   const amount = locked || rentForPeriod(room, period);
   if (amount <= 0) return null;
+  // Kỳ thuê kết thúc trước ngày vào ở là của người thuê cũ: không hiện đợt tiền trọ (trừ khi đã công bố).
+  if (!inv?.rent_published && isBeforeMoveIn(period, room.move_in_date, room.billing_day, "rent")) return null;
   const status: Status = !inv?.rent_published ? "draft" : inv.rent_paid_at ? "paid" : "unpaid";
   return {
     key: "rent",
     label: rentLabel(room.rent_cycle),
     status,
     amount,
-    due: rentDueDate(period, room.move_in_date, room.billing_day),
+    due: rentDueDate(period, room.move_in_date, room.billing_day, room.rent_cycle),
   };
 }
 
@@ -646,7 +649,7 @@ function RoomItem({
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="font-bold">{p.label}</p>
-                    <p className="text-sm text-muted">Hạn thu {p.due}</p>
+                    <p className="text-sm text-muted">Thu {p.due}</p>
                   </div>
                   {p.amount !== null ? (
                     <p className="shrink-0 font-bold">{moneyD(p.amount)}</p>

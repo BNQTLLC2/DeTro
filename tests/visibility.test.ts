@@ -30,9 +30,12 @@ describe("isBeforeMoveIn: đợt thu thuộc thời gian trước khi người t
 
 describe("isPeriodReached: đợt thu đã tới ngày chưa", () => {
   it("tiền trọ hiện từ ngày thu", () => {
+    // kỳ 2027-02 (thuê 01/01 – 31/01) thu trước, ngày 01/01/2027
     expect(isPeriodReached("2027-02", "2026-11-01", 1, "rent", "2026-12-20")).toBe(false);
-    expect(isPeriodReached("2027-02", "2026-11-01", 1, "rent", "2027-01-31")).toBe(false);
-    expect(isPeriodReached("2027-02", "2026-11-01", 1, "rent", "2027-02-01")).toBe(true);
+    expect(isPeriodReached("2027-02", "2026-11-01", 1, "rent", "2026-12-31")).toBe(false);
+    expect(isPeriodReached("2027-02", "2026-11-01", 1, "rent", "2027-01-01")).toBe(true);
+    // phòng thu 3 tháng: kỳ 2027-02 (thuê 01/11 – 31/01) thu ngày 01/11/2026
+    expect(isPeriodReached("2027-02", "2026-11-01", 1, "rent", "2026-11-01", 3)).toBe(true);
   });
 
   it("chi phí khác hiện từ tháng chốt số của kỳ", () => {
@@ -50,15 +53,17 @@ describe("tenantView", () => {
     const today = "2026-12-20";
     expect(tenantView(room, inv("2026-11", true, false), today)).toBeNull(); // tháng 10/2026, trước ngày vào ở
     expect(tenantView(room, inv("2027-01", true, false), today)).toBeNull(); // tháng 12/2026, chưa tới
-    expect(tenantView(room, inv("2027-02", false, true), today)).toBeNull(); // tiền trọ 3 tháng, thu 01/02/2027
+    expect(tenantView(room, inv("2027-02", false, true), today)).toBeNull(); // thu 01/01/2027, chưa tới
+    expect(tenantView({ ...room, rent_cycle: 3 }, inv("2027-02", false, true), today)).not.toBeNull(); // thu 3 tháng: thu 01/11/2026
     expect(tenantView(room, inv("2026-12", true, false), today)).toMatchObject({ published: true, rent_published: false });
   });
 
   it("ẩn từng đợt riêng: tiền trọ chưa tới ngày thu nhưng chi phí khác đã tới", () => {
     const room = { move_in_date: "2026-11-15", billing_day: 15 };
-    const v = tenantView(room, inv("2026-12", true, true), "2026-12-10");
-    expect(v).toMatchObject({ published: true, rent_published: false });
-    expect(tenantView(room, inv("2026-12", true, true), "2026-12-15")).toMatchObject({ published: true, rent_published: true });
+    // Tiền trọ thu ngay ngày vào ở (15/11), điện nước của kỳ 2026-12 chỉ hiện từ tháng chốt số
+    expect(tenantView(room, inv("2026-12", true, true), "2026-11-14")).toBeNull();
+    expect(tenantView(room, inv("2026-12", true, true), "2026-11-20")).toMatchObject({ published: false, rent_published: true });
+    expect(tenantView(room, inv("2026-12", true, true), "2026-12-01")).toMatchObject({ published: true, rent_published: true });
   });
 
   it("không công bố đợt nào thì không có gì để thấy", () => {

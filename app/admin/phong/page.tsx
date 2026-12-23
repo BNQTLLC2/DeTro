@@ -4,6 +4,12 @@ import { listRooms } from "@/lib/queries";
 
 export const metadata = { title: "Quản lý phòng" };
 
+/** Giá gọn cho ô nhỏ: 4.000.000 -> "4tr", 3.500.000 -> "3,5tr"; số lẻ khác thì ghi đủ để khỏi làm tròn sai. */
+function shortMoney(n: number): string {
+  if (n >= 1_000_000 && n % 100_000 === 0) return `${String(n / 1_000_000).replace(".", ",")}tr`;
+  return moneyD(n);
+}
+
 export default async function RoomsPage() {
   const rooms = await listRooms();
   const occupied = rooms.filter((r) => !r.is_vacant).length;
@@ -40,42 +46,39 @@ export default async function RoomsPage() {
                 </span>
                 <span className="h-px flex-1 bg-line" />
               </div>
-              <ul className="flex flex-col gap-2.5">
+              {/* Mỗi tầng một lưới 3 cột: ô vuông nhỏ gồm số phòng, người thuê, giá và số người */}
+              <ul className="grid grid-cols-3 gap-2">
                 {f.rooms.map((r) => (
-                  <li key={r.id}>
+                  <li key={r.id} className="min-w-0">
                     <Link
                       href={`/admin/phong/${r.id}`}
-                      className={`card flex items-start justify-between gap-3 border-l-4 !px-4 !py-3 no-underline transition-colors hover:border-accent ${
-                        r.is_vacant ? "border-l-warn" : "border-l-ok"
+                      className={`relative flex min-h-[104px] flex-col gap-0.5 rounded-2xl border px-2.5 pb-2.5 pt-2.5 no-underline transition-colors hover:border-accent ${
+                        r.is_vacant ? "border-dashed border-line bg-transparent" : "border-line bg-surface"
                       }`}
                     >
-                      <span className="min-w-0">
-                        <span className="block break-words text-xl font-bold leading-tight">
-                          {`Phòng ${r.name.trim().replace(/^Phòng\s*/i, "")}`}
-                        </span>
-                        {r.is_vacant ? null : (
-                          <>
-                            <span className={`block break-words text-sm font-medium ${r.tenant_name ? "" : "text-muted"}`}>
-                              {r.tenant_name || "Chưa có tên"}
-                            </span>
-                            <span className="block text-[13px] text-muted">
-                              {r.rent > 0 ? moneyD(r.rent) : "Chưa có giá"}
-                              {r.rent_cycle > 1 ? ` · thu ${r.rent_cycle} tháng` : ""}
-                              {" · "}
-                              {r.occupants} người
-                            </span>
-                          </>
-                        )}
-                      </span>
                       <span
-                        className={`flex shrink-0 items-center gap-2 text-sm font-semibold ${r.is_vacant ? "text-warn" : "text-ok"}`}
-                      >
-                        <span
-                          className={`size-2.5 rounded-full ${r.is_vacant ? "bg-warn" : "bg-ok"}`}
-                          aria-hidden="true"
-                        />
-                        {r.is_vacant ? "Trống" : "Đang thuê"}
+                        className={`absolute right-2.5 top-3 size-2.5 rounded-full ${r.is_vacant ? "bg-warn" : "bg-ok"}`}
+                        aria-hidden="true"
+                      />
+                      <span className="block break-words pr-4 text-[22px] font-extrabold leading-tight">
+                        {r.name.trim().replace(/^Phòng\s*/i, "")}
                       </span>
+                      {r.is_vacant ? (
+                        <span className="block text-sm font-semibold text-warn">Trống</span>
+                      ) : (
+                        <>
+                          <span className="sr-only">Đang thuê</span>
+                          <span className={`block break-words text-[13px] font-semibold leading-snug ${r.tenant_name ? "" : "text-muted"}`}>
+                            {r.tenant_name || "Chưa có tên"}
+                          </span>
+                          <span className="block break-words text-xs leading-snug text-muted">
+                            {r.rent > 0 ? shortMoney(r.rent) : "Chưa có giá"}
+                            {r.rent_cycle > 1 ? ` · ${r.rent_cycle} tháng` : ""}
+                            {" · "}
+                            {r.occupants} người
+                          </span>
+                        </>
+                      )}
                     </Link>
                   </li>
                 ))}

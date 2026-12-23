@@ -397,9 +397,9 @@ export default async function EnterReadings({
         <p className="text-sm text-muted">
           {selected.rent_cycle > 1
             ? (inv?.rent ?? rentForPeriod(selected, period)) > 0
-              ? `Tiền trọ ${selected.rent_cycle} tháng (${moneyD(inv?.rent ?? rentForPeriod(selected, period))}) thu riêng theo ngày vào ở, công bố ở trang Tổng quan.`
+              ? `Tiền trọ ${selected.rent_cycle} tháng (${moneyD(inv?.rent ?? rentForPeriod(selected, period))}) thu trước vào ngày vào ở, công bố ở trang Tổng quan.`
               : `Phòng này thu tiền trọ ${selected.rent_cycle} tháng một lần, kỳ này không thu tiền trọ.`
-            : `Tiền trọ (${moneyD(inv?.rent ?? selected.rent)}) thu riêng theo ngày vào ở, công bố ở trang Tổng quan.`}
+            : `Tiền trọ (${moneyD(inv?.rent ?? selected.rent)}) thu trước vào ngày vào ở, công bố ở trang Tổng quan.`}
         </p>
         <Row
           label="Tiền điện"

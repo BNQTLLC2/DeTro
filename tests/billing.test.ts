@@ -118,11 +118,12 @@ describe("format", () => {
     expect(periodRange("2026-11", 20)).toBe("21/10 – 20/11");
     expect(periodRange("2026-03", 31)).toBe("01/03 – 31/03");
   });
-  it("tiền trọ thu theo ngày vào ở, thu sau", () => {
+  it("tiền trọ thu theo ngày vào ở, thu trước (đầu kỳ thuê)", () => {
     expect(rentDay("2026-03-15", 20)).toBe(15);
     expect(rentDay("", 20)).toBe(20); // chưa nhập ngày vào ở thì dùng ngày chốt số
-    expect(rentDueDate("2026-11", "2026-03-15", 20)).toBe("15/11/2026");
-    expect(rentDueDate("2026-02", "2026-01-31", 20)).toBe("28/02/2026"); // tháng ngắn
+    expect(rentDueDate("2026-11", "2026-03-15", 20)).toBe("15/10/2026"); // kỳ 15/10 – 14/11 thu ngày 15/10
+    expect(rentDueDate("2026-03", "2026-01-31", 20)).toBe("28/02/2026"); // tháng ngắn: đầu kỳ rơi vào tháng 2
+    expect(rentDueDate("2027-01", "2026-10-29", 1, 3)).toBe("29/10/2026"); // thu 3 tháng: thu ngày đầu kỳ 29/10 – 28/01
     expect(rentRange("2026-11", "2026-03-15", 20)).toBe("15/10 – 14/11");
     expect(rentRange("2026-11", "2026-03-01", 20)).toBe("01/10 – 31/10");
   });

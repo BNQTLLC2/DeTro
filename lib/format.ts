@@ -87,14 +87,26 @@ export function rentDay(moveInDate: string, billingDay: number): number {
   return Math.min(Math.max(d, 1), 31);
 }
 
-/** Hạn đóng tiền trọ của kỳ `period`: ngày vào ở trong tháng đó (thu sau, cho kỳ thuê tháng trước đến nay). */
-export function rentDueDate(period: string, moveInDate: string, billingDay: number): string {
-  const [y, m] = period.split("-").map(Number);
-  return dmy(clampDay(y, m, rentDay(moveInDate, billingDay)));
+/**
+ * Hạn đóng tiền trọ của kỳ `period` (thu trước): đầu kỳ thuê, tức ngày vào ở `cycle` tháng trước ngày vào ở của tháng `period`
+ * (vào ở 01/11 thì kỳ 2026-12, thuê 01/11 – 30/11, thu ngày 01/11).
+ */
+export function rentDueDate(period: string, moveInDate: string, billingDay: number, cycle = 1): string {
+  return dmy(rentStart(period, moveInDate, billingDay, cycle));
 }
 
 /** Như rentDueDate nhưng dạng YYYY-MM-DD (để so với todayVN). */
-export function rentDueISO(period: string, moveInDate: string, billingDay: number): string {
+export function rentDueISO(period: string, moveInDate: string, billingDay: number, cycle = 1): string {
+  return rentStart(period, moveInDate, billingDay, cycle).toISOString().slice(0, 10);
+}
+
+function rentStart(period: string, moveInDate: string, billingDay: number, cycle: number): Date {
+  const prev = shiftPeriod(period, -Math.max(cycle, 1)).split("-").map(Number);
+  return clampDay(prev[0], prev[1], rentDay(moveInDate, billingDay));
+}
+
+/** Ngày đầu của kỳ thuê kế tiếp (YYYY-MM-DD): kỳ thuê của `period` kết thúc ngay trước ngày này. */
+export function rentEndISO(period: string, moveInDate: string, billingDay: number): string {
   const [y, m] = period.split("-").map(Number);
   return clampDay(y, m, rentDay(moveInDate, billingDay)).toISOString().slice(0, 10);
 }
@@ -171,12 +183,12 @@ export type CollectPart = "rent" | "other";
 /**
  * Đợt thu của kỳ `period` có thuộc về thời gian trước khi người thuê hiện tại vào ở không.
  * - Chi phí khác: kỳ có ngày chốt số vào hoặc trước ngày vào ở (số chốt đúng ngày vào ở là số ban đầu của người mới).
- * - Tiền trọ: ngày thu vào hoặc trước ngày vào ở (kỳ thuê của người mới chưa bắt đầu).
+ * - Tiền trọ: kỳ thuê kết thúc trước ngày vào ở (kỳ thuê của người mới chưa bắt đầu).
  * Phòng chưa có ngày vào ở thì không coi là cũ.
  */
 export function isBeforeMoveIn(period: string, moveInDate: string, billingDay: number, part: CollectPart): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(moveInDate ?? "")) return false;
-  const end = part === "rent" ? rentDueISO(period, moveInDate, billingDay) : billingEndISO(period, billingDay);
+  const end = part === "rent" ? rentEndISO(period, moveInDate, billingDay) : billingEndISO(period, billingDay);
   return end <= moveInDate;
 }
 
@@ -190,8 +202,9 @@ export function isPeriodReached(
   billingDay: number,
   part: CollectPart,
   today: string = todayVN(),
+  cycle = 1,
 ): boolean {
-  if (part === "rent") return rentDueISO(period, moveInDate, billingDay) <= today;
+  if (part === "rent") return rentDueISO(period, moveInDate, billingDay, cycle) <= today;
   return period <= today.slice(0, 7);
 }
 
@@ -201,13 +214,13 @@ export function isPeriodReached(
  * Không còn đợt nào thì trả về null.
  */
 export function tenantView<T extends { period: string; published: boolean; rent_published: boolean }>(
-  room: { move_in_date: string; billing_day: number },
+  room: { move_in_date: string; billing_day: number; rent_cycle?: number },
   inv: T,
   today: string = todayVN(),
 ): T | null {
   const ok = (part: CollectPart) =>
     !isBeforeMoveIn(inv.period, room.move_in_date, room.billing_day, part) &&
-    isPeriodReached(inv.period, room.move_in_date, room.billing_day, part, today);
+    isPeriodReached(inv.period, room.move_in_date, room.billing_day, part, today, room.rent_cycle ?? 1);
   const rent_published = inv.rent_published && ok("rent");
   const published = inv.published && ok("other");
   if (!rent_published && !published) return null;

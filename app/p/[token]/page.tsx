@@ -8,6 +8,8 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { isAdmin } from "@/lib/auth";
 import {
   dmy,
+  feeDueDate,
+  rentDueDate,
   rentLabel,
   rentRangeFull,
   rentForPeriod,
@@ -163,11 +165,9 @@ export default async function TenantPage({
   const prevRes = prev ? invoiceResult(prev) : null;
 
   const rentTitle = rentLabel(room.rent_cycle); // "Tiền trọ" hoặc "Tiền trọ 3 tháng"
-  // Tiền trọ thu nhiều tháng một lần thì ghi rõ kỳ thuê (từ ngày đến ngày); thu mỗi tháng thì không cần.
-  const rentCycleText =
-    room.rent_cycle > 1
-      ? `Kỳ thuê: ${rentRangeFull(inv.period, room.move_in_date, room.billing_day, room.rent_cycle)}`
-      : undefined;
+  // Tiền trọ thu trước: ghi ngày thu (đầu kỳ thuê) và kỳ thuê. Điện, nước, phí khác thu sau: ghi ngày thu.
+  const rentCycleText = `Thu ${rentDueDate(inv.period, room.move_in_date, room.billing_day, room.rent_cycle)} · Kỳ thuê ${rentRangeFull(inv.period, room.move_in_date, room.billing_day, room.rent_cycle)}`;
+  const otherDueText = `Thu ${feeDueDate(inv.period, room.billing_day, settings.fee_day)}`;
 
   // Các phần của tổng tiền, bỏ khoản bằng 0
   const parts = [
@@ -305,6 +305,7 @@ export default async function TenantPage({
             {
               label: "Điện, nước & phí khác",
               short: "điện, nước, phí khác",
+              range: otherDueText,
               items: otherItems,
               amount: res.othersTotal,
               paidAt: inv.paid_at,
@@ -327,6 +328,7 @@ export default async function TenantPage({
         {otherShown ? (
           <CollectCard
             title="Điện, nước & phí khác"
+            range={otherDueText}
             month={monthTitle}
             items={otherItems}
             amount={res.othersTotal}

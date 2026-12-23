@@ -50,7 +50,7 @@ Web giúp chủ trọ nhập chỉ số điện/nước hàng tháng, tự tính
 ## 7. Chu kỳ thu tiền
 - Ngày chốt số khác nhau theo từng phòng (`billing_day` theo ngày vào ở)
 - Số đầu kỳ tự lấy từ số cuối kỳ trước; tháng đầu tiên chủ trọ nhập tay
-- Hai đợt thu riêng trên mỗi hóa đơn: *tiền trọ* thu vào ngày vào ở của từng phòng (thu sau, công bố riêng, không cần số điện nước) và *chi phí khác* (điện, nước, phí, phát sinh) thu vào một ngày cố định hằng tháng (`fee_day` trong cài đặt, mặc định ngày 6). Hạn đóng tính theo ngày thu của từng đợt, không còn cài đặt "N ngày"
+- Hai đợt thu riêng trên mỗi hóa đơn: *tiền trọ* thu trước vào ngày vào ở của từng phòng và lặp lại hằng tháng (phòng thu 3 tháng: thu đủ 3 tháng ngay ngày vào ở, rồi 3 tháng một lần; công bố riêng, không cần số điện nước) và *chi phí khác* (điện, nước, phí, phát sinh) thu vào một ngày cố định hằng tháng (`fee_day` trong cài đặt, mặc định ngày 6). Hạn đóng tính theo ngày thu của từng đợt, không còn cài đặt "N ngày"
 - Tiền trọ tự công bố đúng ngày thu (khi mở trang Tổng quan hoặc trang người thuê, và qua Vercel Cron `/api/cron/rent` nếu đặt `CRON_SECRET`); phần chủ trọ đã hủy công bố thì không tự công bố lại
 
 ## 8. Màn hình chủ trọ (cần đăng nhập)
@@ -72,7 +72,7 @@ Web giúp chủ trọ nhập chỉ số điện/nước hàng tháng, tự tính
 - Trang không cho search engine lập chỉ mục (`noindex`)
 - Chỉ hóa đơn đã **công bố** mới hiển thị cho người thuê. Hóa đơn chưa công bố (nháp) người thuê không thấy, kể cả trong danh sách tháng và biểu đồ thống kê. Nếu chưa có hóa đơn nào, hiện thông báo "chưa có hóa đơn"
 - Người thuê (và chế độ xem trước của chủ trọ) chỉ thấy các đợt thu thuộc thời gian họ ở và đã tới ngày, dù chủ trọ đã công bố sớm:
-  - Ẩn kỳ cũ: chi phí khác của kỳ có ngày chốt số vào hoặc trước ngày vào ở; tiền trọ có ngày thu vào hoặc trước ngày vào ở. Phòng chưa có ngày vào ở thì không ẩn
+  - Ẩn kỳ cũ: chi phí khác của kỳ có ngày chốt số vào hoặc trước ngày vào ở; tiền trọ có kỳ thuê kết thúc trước ngày vào ở. Phòng chưa có ngày vào ở thì không ẩn
   - Ẩn đợt thu chưa tới: tiền trọ hiện từ ngày thu, chi phí khác hiện từ tháng chốt số của kỳ
   - Chỉ ẩn khi hiển thị. Lần đầu sau khi nâng cấp, hệ thống dọn một lần: hủy công bố các đợt đang bị ẩn (giữ số liệu và ngày đã thu); tiền trọ chưa tới vẫn tự công bố đúng ngày thu
 

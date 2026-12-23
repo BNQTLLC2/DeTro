@@ -599,16 +599,16 @@ export async function publishRent(roomId: number, period: string): Promise<void>
 }
 
 /**
- * Tự công bố tiền trọ đúng ngày thu (ngày vào ở; phòng thu 3 tháng một lần thì cứ 3 tháng) cho kỳ này và kỳ trước (phòng nào chưa được công bố).
- * Phòng trống, chưa có tiền trọ, hoặc tháng đầu mới vào ở (chưa đủ một kỳ thuê) thì bỏ qua.
- * Chủ trọ đã tự công bố hoặc hủy công bố thì không tự công bố lại. Trả về số phòng đã công bố.
+ * Tự công bố tiền trọ đúng ngày thu (thu trước: ngày vào ở, phòng thu 3 tháng một lần thì cứ 3 tháng) cho các kỳ đã tới ngày thu.
+ * Phòng trống, chưa có tiền trọ thì bỏ qua; kỳ thuê kết thúc trước ngày vào ở (người thuê cũ) cũng bỏ qua.
+ * Chủ trọ đã tự công bố hoặc hủy công bố thì không tự công bố lại. Trả về số đợt đã công bố.
  * Gọi khi mở trang (không cần tác vụ định kỳ) và từ /api/cron/rent mỗi sáng.
  */
 export async function autoPublishRent(roomId?: number): Promise<number> {
   await ensureStaleCleanup();
   const today = todayVN();
   const cur = currentPeriod();
-  const periods = [shiftPeriod(cur, -1), cur];
+  const periods = Array.from({ length: 14 }, (_, i) => shiftPeriod(cur, i - 1)); // từ kỳ trước đến 12 tháng sau
   const rooms = (await listRooms()).filter(
     (r) => !r.is_vacant && r.rent > 0 && (roomId === undefined || r.id === roomId),
   );
@@ -620,13 +620,14 @@ export async function autoPublishRent(roomId?: number): Promise<number> {
   const skip = new Set(done.map((r) => `${r.room_id}|${r.period}`));
   let n = 0;
   for (const room of rooms) {
+    const cycle = Math.max(room.rent_cycle || 1, 1);
     for (const period of periods) {
       if (skip.has(`${room.id}|${period}`)) continue;
-      // Kỳ thuê đầu tiên kết thúc vào ngày vào ở của tháng sau, nên chưa thu trong tháng vào ở.
-      if (room.move_in_date && room.move_in_date.slice(0, 7) >= period) continue;
+      // Kỳ thuê kết thúc trước ngày vào ở là của người thuê cũ.
+      if (isBeforeMoveIn(period, room.move_in_date, room.billing_day, "rent")) continue;
       // Phòng thu 3 tháng một lần chỉ thu ở các kỳ đúng chu kỳ.
-      if (!isRentPeriod(period, room.move_in_date, room.rent_cycle)) continue;
-      if (rentDueISO(period, room.move_in_date, room.billing_day) > today) continue;
+      if (!isRentPeriod(period, room.move_in_date, cycle)) continue;
+      if (rentDueISO(period, room.move_in_date, room.billing_day, cycle) > today) continue;
       await publishRent(room.id, period);
       n++;
     }
@@ -646,7 +647,7 @@ export async function cleanupStaleInvoices(today = todayVN()): Promise<number> {
     for (const inv of await listVisibleInvoices(room.id)) {
       const check = (part: "rent" | "other") => ({
         old: isBeforeMoveIn(inv.period, room.move_in_date, room.billing_day, part),
-        reached: isPeriodReached(inv.period, room.move_in_date, room.billing_day, part, today),
+        reached: isPeriodReached(inv.period, room.move_in_date, room.billing_day, part, today, room.rent_cycle),
       });
       if (inv.published) {
         const c = check("other");
