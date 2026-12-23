@@ -646,7 +646,9 @@ export async function cleanupStaleInvoices(today = todayVN()): Promise<number> {
   for (const room of await listRooms()) {
     for (const inv of await listVisibleInvoices(room.id)) {
       const check = (part: "rent" | "other") => ({
-        old: isBeforeMoveIn(inv.period, room.move_in_date, room.billing_day, part),
+        old:
+          isBeforeMoveIn(inv.period, room.move_in_date, room.billing_day, part) ||
+          (part === "rent" && !isRentPeriod(inv.period, room.move_in_date, room.rent_cycle)),
         reached: isPeriodReached(inv.period, room.move_in_date, room.billing_day, part, today, room.rent_cycle),
       });
       if (inv.published) {

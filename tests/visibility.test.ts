@@ -66,6 +66,12 @@ describe("tenantView", () => {
     expect(tenantView(room, inv("2026-12", true, true), "2026-12-01")).toMatchObject({ published: true, rent_published: true });
   });
 
+  it("phòng thu 3 tháng: kỳ không phải kỳ thu thì không hiện tiền trọ cũ đã công bố", () => {
+    const room = { move_in_date: "2026-11-15", billing_day: 15, rent_cycle: 3 };
+    expect(tenantView(room, inv("2026-12", false, true), "2026-12-24")).toBeNull();
+    expect(tenantView(room, inv("2027-02", false, true), "2026-12-24")).not.toBeNull();
+  });
+
   it("không công bố đợt nào thì không có gì để thấy", () => {
     expect(tenantView({ move_in_date: "", billing_day: 1 }, inv("2026-12", false, false), "2026-12-20")).toBeNull();
   });

@@ -218,7 +218,10 @@ export function tenantView<T extends { period: string; published: boolean; rent_
   inv: T,
   today: string = todayVN(),
 ): T | null {
+  const cycle = Math.max(room.rent_cycle ?? 1, 1);
   const ok = (part: CollectPart) =>
+    // Kỳ không phải kỳ thu tiền trọ (ví dụ phòng đổi sang thu 3 tháng) thì không hiện tiền trọ dù từng được công bố
+    (part !== "rent" || isRentPeriod(inv.period, room.move_in_date, cycle)) &&
     !isBeforeMoveIn(inv.period, room.move_in_date, room.billing_day, part) &&
     isPeriodReached(inv.period, room.move_in_date, room.billing_day, part, today, room.rent_cycle ?? 1);
   const rent_published = inv.rent_published && ok("rent");

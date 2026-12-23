@@ -7,6 +7,7 @@ import {
   currentPeriod,
   feeDueDate,
   isBeforeMoveIn,
+  isRentPeriod,
   rentDueDate,
   rentForPeriod,
   rentLabel,
@@ -68,6 +69,8 @@ function rentPart(room: Room, inv: Invoice | undefined, period: string): PartInf
   // Phòng thu 3 tháng một lần: kỳ không thu thì rentForPeriod = 0 và không hiện đợt tiền trọ.
   const amount = locked || rentForPeriod(room, period);
   if (amount <= 0) return null;
+  // Không phải kỳ thu tiền trọ của phòng (ví dụ đổi sang thu 3 tháng): không hiện đợt tiền trọ.
+  if (!isRentPeriod(period, room.move_in_date, room.rent_cycle)) return null;
   // Kỳ thuê kết thúc trước ngày vào ở là của người thuê cũ: không hiện đợt tiền trọ (trừ khi đã công bố).
   if (!inv?.rent_published && isBeforeMoveIn(period, room.move_in_date, room.billing_day, "rent")) return null;
   const status: Status = !inv?.rent_published ? "draft" : inv.rent_paid_at ? "paid" : "unpaid";
