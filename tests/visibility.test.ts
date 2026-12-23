@@ -34,8 +34,9 @@ describe("isPeriodReached: đợt thu đã tới ngày chưa", () => {
     expect(isPeriodReached("2027-02", "2026-11-01", 1, "rent", "2026-12-20")).toBe(false);
     expect(isPeriodReached("2027-02", "2026-11-01", 1, "rent", "2026-12-31")).toBe(false);
     expect(isPeriodReached("2027-02", "2026-11-01", 1, "rent", "2027-01-01")).toBe(true);
-    // phòng thu 3 tháng: kỳ 2027-02 (thuê 01/11 – 31/01) thu ngày 01/11/2026
-    expect(isPeriodReached("2027-02", "2026-11-01", 1, "rent", "2026-11-01", 3)).toBe(true);
+    // phòng thu 3 tháng: kỳ 2026-12 (thuê 01/11 – 31/01) thu ngày 01/11/2026
+    expect(isPeriodReached("2026-12", "2026-11-01", 1, "rent", "2026-11-01", 3)).toBe(true);
+    expect(isPeriodReached("2026-12", "2026-11-01", 1, "rent", "2026-10-31", 3)).toBe(false);
   });
 
   it("chi phí khác hiện từ tháng chốt số của kỳ", () => {
@@ -54,7 +55,7 @@ describe("tenantView", () => {
     expect(tenantView(room, inv("2026-11", true, false), today)).toBeNull(); // tháng 10/2026, trước ngày vào ở
     expect(tenantView(room, inv("2027-01", true, false), today)).toBeNull(); // tháng 12/2026, chưa tới
     expect(tenantView(room, inv("2027-02", false, true), today)).toBeNull(); // thu 01/01/2027, chưa tới
-    expect(tenantView({ ...room, rent_cycle: 3 }, inv("2027-02", false, true), today)).not.toBeNull(); // thu 3 tháng: thu 01/11/2026
+    expect(tenantView({ ...room, rent_cycle: 3 }, inv("2026-12", false, true), today)).not.toBeNull(); // thu 3 tháng: thu 01/11/2026
     expect(tenantView(room, inv("2026-12", true, false), today)).toMatchObject({ published: true, rent_published: false });
   });
 
@@ -68,8 +69,11 @@ describe("tenantView", () => {
 
   it("phòng thu 3 tháng: kỳ không phải kỳ thu thì không hiện tiền trọ cũ đã công bố", () => {
     const room = { move_in_date: "2026-11-15", billing_day: 15, rent_cycle: 3 };
-    expect(tenantView(room, inv("2026-12", false, true), "2026-12-24")).toBeNull();
-    expect(tenantView(room, inv("2027-02", false, true), "2026-12-24")).not.toBeNull();
+    // thu 15/11/2026 cho 15/11 – 14/02 là khóa 2026-12; các khóa khác không phải kỳ thu
+    expect(tenantView(room, inv("2026-12", false, true), "2026-12-24")).not.toBeNull();
+    expect(tenantView(room, inv("2027-01", false, true), "2026-12-24")).toBeNull();
+    expect(tenantView(room, inv("2027-02", false, true), "2026-12-24")).toBeNull();
+    expect(tenantView(room, inv("2027-03", false, true), "2026-12-24")).toBeNull(); // kỳ kế tiếp thu 15/02/2027, chưa tới
   });
 
   it("không công bố đợt nào thì không có gì để thấy", () => {

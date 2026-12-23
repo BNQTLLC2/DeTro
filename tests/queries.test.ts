@@ -187,20 +187,20 @@ describe("luồng chủ trọ -> người thuê", () => {
       const quarterly = (await Qm.listRooms())[8];
       await Qm.saveRoom(quarterly.id, { ...quarterly, rent: 1000000, rent_cycle: 3, move_in_date: "2026-03-15", billing_day: 20, is_vacant: false });
 
-      // Vào ở 15/03/2026: thu 3 tháng đầu kỳ vào 15/03, 15/06, 15/09, 15/12 (khóa kỳ 06, 09, 12/2026, 03/2027).
+      // Vào ở 15/03/2026: thu 3 tháng vào 15/03, 15/06, 15/09, 15/12 (khóa kỳ 2026-04, 07, 10 và 2027-01).
       at("2026-12-20");
       await Qm.autoPublishRent(quarterly.id);
       expect(await Qm.getInvoice(quarterly.id, "2026-11")).toBeNull();
-      const dec = (await Qm.getInvoice(quarterly.id, "2027-03"))!; // thuê 15/12 – 14/03, thu 15/12
+      const dec = (await Qm.getInvoice(quarterly.id, "2027-01"))!; // thuê 15/12 – 14/03, thu 15/12
       expect(dec.rent_published).toBe(true);
       expect(dec.rent).toBe(3000000);
-      expect(await Qm.getInvoice(quarterly.id, "2027-06")).toBeNull(); // thu 15/03/2027, chưa tới
+      expect(await Qm.getInvoice(quarterly.id, "2027-04")).toBeNull(); // thu 15/03/2027, chưa tới
 
       // Chủ trọ không công bố tay được ở kỳ không thu
       await expect(Qm.publishRent(quarterly.id, "2026-11")).rejects.toThrow(/3 tháng/);
 
       // Kỳ không thu vẫn có hóa đơn điện nước nhưng không có tiền trọ
-      const off = await Qm.ensureInvoice((await Qm.getRoom(quarterly.id))!, "2027-01");
+      const off = await Qm.ensureInvoice((await Qm.getRoom(quarterly.id))!, "2026-12");
       expect(off.rent).toBe(0);
     });
   });
@@ -276,9 +276,9 @@ describe("luồng chủ trọ -> người thuê", () => {
         await q("update invoices set published = true where room_id = $1 and period = $2", [id, p]);
       }
       await q("update invoices set paid_at = '2026-11-05' where room_id = $1 and period = '2026-11'", [id]);
-      await Qm.publishRent(id, "2027-05"); // thuê 01/02 – 30/04, thu 01/02/2027
-      expect((await Qm.getInvoice(id, "2027-05"))!.rent_published).toBe(true);
-      expect((await Qm.getInvoice(id, "2027-05"))!.rent).toBe(12000000);
+      await Qm.publishRent(id, "2027-03"); // thuê 01/02 – 30/04, thu 01/02/2027
+      expect((await Qm.getInvoice(id, "2027-03"))!.rent_published).toBe(true);
+      expect((await Qm.getInvoice(id, "2027-03"))!.rent).toBe(12000000);
 
       // Người thuê (20/12/2026) chỉ thấy tháng 11/2026 (khóa kỳ 2026-12)
       at("2026-12-20");
@@ -295,7 +295,7 @@ describe("luồng chủ trọ -> người thuê", () => {
       expect(old.paid_at).toBe("2026-11-05"); // số liệu và ngày thu vẫn giữ
       expect((await Qm.getInvoice(id, "2026-12"))!.published).toBe(true);
       expect((await Qm.getInvoice(id, "2027-01"))!.published).toBe(false);
-      const rent = (await Qm.getInvoice(id, "2027-05"))!;
+      const rent = (await Qm.getInvoice(id, "2027-03"))!;
       expect(rent.rent_published).toBe(false);
       expect(rent.rent_auto_done).toBe(false); // mở lại cho tự công bố
       expect(await Qm.cleanupStaleInvoices()).toBe(0); // chạy lại không đổi gì
@@ -303,7 +303,7 @@ describe("luồng chủ trọ -> người thuê", () => {
       // Đến ngày thu 01/02/2027 thì tiền trọ tự công bố
       at("2027-02-01");
       await Qm.autoPublishRent(id);
-      expect((await Qm.getInvoice(id, "2027-05"))!.rent_published).toBe(true);
+      expect((await Qm.getInvoice(id, "2027-03"))!.rent_published).toBe(true);
     });
   });
 });

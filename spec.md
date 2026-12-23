@@ -50,7 +50,7 @@ Web giúp chủ trọ nhập chỉ số điện/nước hàng tháng, tự tính
 ## 7. Chu kỳ thu tiền
 - Ngày chốt số khác nhau theo từng phòng (`billing_day` theo ngày vào ở)
 - Số đầu kỳ tự lấy từ số cuối kỳ trước; tháng đầu tiên chủ trọ nhập tay
-- Hai đợt thu riêng trên mỗi hóa đơn: *tiền trọ* thu trước vào ngày vào ở của từng phòng và lặp lại hằng tháng (phòng thu 3 tháng: thu đủ 3 tháng ngay ngày vào ở, rồi 3 tháng một lần; công bố riêng, không cần số điện nước) và *chi phí khác* (điện, nước, phí, phát sinh) thu vào một ngày cố định hằng tháng (`fee_day` trong cài đặt, mặc định ngày 6). Hạn đóng tính theo ngày thu của từng đợt, không còn cài đặt "N ngày"
+- Hai đợt thu riêng trên mỗi hóa đơn: *tiền trọ* thu trước vào ngày vào ở của từng phòng và lặp lại hằng tháng (phòng thu 3 tháng: thu đủ 3 tháng ngay ngày vào ở, rồi 3 tháng một lần, hiện ở thẻ tháng bắt đầu kỳ thuê; công bố riêng, không cần số điện nước) và *chi phí khác* (điện, nước, phí, phát sinh) thu vào một ngày cố định hằng tháng (`fee_day` trong cài đặt, mặc định ngày 6). Hạn đóng tính theo ngày thu của từng đợt, không còn cài đặt "N ngày"
 - Tiền trọ tự công bố đúng ngày thu (khi mở trang Tổng quan hoặc trang người thuê, và qua Vercel Cron `/api/cron/rent` nếu đặt `CRON_SECRET`); phần chủ trọ đã hủy công bố thì không tự công bố lại
 
 ## 8. Màn hình chủ trọ (cần đăng nhập)

@@ -88,8 +88,8 @@ export function rentDay(moveInDate: string, billingDay: number): number {
 }
 
 /**
- * Hạn đóng tiền trọ của kỳ `period` (thu trước): đầu kỳ thuê, tức ngày vào ở `cycle` tháng trước ngày vào ở của tháng `period`
- * (vào ở 01/11 thì kỳ 2026-12, thuê 01/11 – 30/11, thu ngày 01/11).
+ * Hạn đóng tiền trọ của kỳ `period` (thu trước): đầu kỳ thuê, tức ngày vào ở của tháng liền trước khóa kỳ
+ * (vào ở 01/11 thì kỳ 2026-12, tên tháng 11/2026, thu ngày 01/11; thu 3 tháng thì cũng thu ngày 01/11 cho 01/11 – 31/01).
  */
 export function rentDueDate(period: string, moveInDate: string, billingDay: number, cycle = 1): string {
   return dmy(rentStart(period, moveInDate, billingDay, cycle));
@@ -101,14 +101,9 @@ export function rentDueISO(period: string, moveInDate: string, billingDay: numbe
 }
 
 function rentStart(period: string, moveInDate: string, billingDay: number, cycle: number): Date {
-  const prev = shiftPeriod(period, -Math.max(cycle, 1)).split("-").map(Number);
+  void cycle; // kỳ thuê luôn bắt đầu ở tháng liền trước khóa kỳ, dù thu 1 hay 3 tháng
+  const prev = shiftPeriod(period, -1).split("-").map(Number);
   return clampDay(prev[0], prev[1], rentDay(moveInDate, billingDay));
-}
-
-/** Ngày đầu của kỳ thuê kế tiếp (YYYY-MM-DD): kỳ thuê của `period` kết thúc ngay trước ngày này. */
-export function rentEndISO(period: string, moveInDate: string, billingDay: number): string {
-  const [y, m] = period.split("-").map(Number);
-  return clampDay(y, m, rentDay(moveInDate, billingDay)).toISOString().slice(0, 10);
 }
 
 /**
@@ -121,8 +116,10 @@ export function isRentPeriod(period: string, moveInDate: string, cycle: number):
   const anchor = /^\d{4}-\d{2}/.test(moveInDate ?? "") ? moveInDate.slice(0, 7) : "2000-01";
   const [ay, am] = anchor.split("-").map(Number);
   const [y, m] = period.split("-").map(Number);
-  const diff = (y - ay) * 12 + (m - am);
-  return diff > 0 && diff % cycle === 0;
+  // Khóa kỳ `period` ứng với tháng bắt đầu kỳ thuê = tháng liền trước (tháng 11/2026 là khóa 2026-12)
+  const [sy, sm] = shiftPeriod(period, -1).split("-").map(Number);
+  const diff = (sy - ay) * 12 + (sm - am);
+  return diff >= 0 && diff % cycle === 0;
 }
 
 /** Số tiền trọ của phòng ở kỳ `period`: giá thuê × số tháng của chu kỳ; kỳ không thu thì 0. */
@@ -139,23 +136,22 @@ export function rentLabel(cycle: number): string {
   return cycle > 1 ? `Tiền trọ ${cycle} tháng` : "Tiền trọ";
 }
 
-/** Chu kỳ thuê đầy đủ ngày/tháng/năm, ví dụ "16/11/2026 – 15/02/2027" (dùng cho tiền trọ thu nhiều tháng một lần). */
-export function rentRangeFull(period: string, moveInDate: string, billingDay: number, cycle = 1): string {
+function rentSpan(period: string, moveInDate: string, billingDay: number, cycle: number): [Date, Date] {
   const day = rentDay(moveInDate, billingDay);
-  const [y, m] = period.split("-").map(Number);
-  const prev = shiftPeriod(period, -Math.max(cycle, 1)).split("-").map(Number);
-  const start = clampDay(prev[0], prev[1], day);
-  const end = new Date(clampDay(y, m, day).getTime() - 86400000);
+  const sp = shiftPeriod(period, -1).split("-").map(Number);
+  const ep = shiftPeriod(period, Math.max(cycle, 1) - 1).split("-").map(Number);
+  return [clampDay(sp[0], sp[1], day), new Date(clampDay(ep[0], ep[1], day).getTime() - 86400000)];
+}
+
+/** Kỳ thuê đầy đủ ngày/tháng/năm, ví dụ "01/11/2026 – 31/01/2027" (khóa 2026-12, thu 3 tháng, vào ở ngày 1). */
+export function rentRangeFull(period: string, moveInDate: string, billingDay: number, cycle = 1): string {
+  const [start, end] = rentSpan(period, moveInDate, billingDay, cycle);
   return `${dmy(start)} – ${dmy(end)}`;
 }
 
-/** Kỳ thuê của tiền trọ: từ ngày vào ở `cycle` tháng trước đến hết ngày liền trước ngày vào ở tháng này. */
+/** Kỳ thuê của tiền trọ: từ ngày vào ở của tháng bắt đầu đến hết ngày liền trước ngày vào ở của tháng sau kỳ. */
 export function rentRange(period: string, moveInDate: string, billingDay: number, cycle = 1): string {
-  const day = rentDay(moveInDate, billingDay);
-  const [y, m] = period.split("-").map(Number);
-  const prev = shiftPeriod(period, -Math.max(cycle, 1)).split("-").map(Number);
-  const start = clampDay(prev[0], prev[1], day);
-  const end = new Date(clampDay(y, m, day).getTime() - 86400000);
+  const [start, end] = rentSpan(period, moveInDate, billingDay, cycle);
   return `${dm(start)} – ${dm(end)}`;
 }
 
@@ -183,13 +179,13 @@ export type CollectPart = "rent" | "other";
 /**
  * Đợt thu của kỳ `period` có thuộc về thời gian trước khi người thuê hiện tại vào ở không.
  * - Chi phí khác: kỳ có ngày chốt số vào hoặc trước ngày vào ở (số chốt đúng ngày vào ở là số ban đầu của người mới).
- * - Tiền trọ: kỳ thuê kết thúc trước ngày vào ở (kỳ thuê của người mới chưa bắt đầu).
+ * - Tiền trọ: kỳ thuê bắt đầu trước ngày vào ở (kỳ của người thuê cũ).
  * Phòng chưa có ngày vào ở thì không coi là cũ.
  */
 export function isBeforeMoveIn(period: string, moveInDate: string, billingDay: number, part: CollectPart): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(moveInDate ?? "")) return false;
-  const end = part === "rent" ? rentEndISO(period, moveInDate, billingDay) : billingEndISO(period, billingDay);
-  return end <= moveInDate;
+  if (part === "rent") return rentDueISO(period, moveInDate, billingDay) < moveInDate;
+  return billingEndISO(period, billingDay) <= moveInDate;
 }
 
 /**

@@ -123,7 +123,7 @@ describe("format", () => {
     expect(rentDay("", 20)).toBe(20); // chưa nhập ngày vào ở thì dùng ngày chốt số
     expect(rentDueDate("2026-11", "2026-03-15", 20)).toBe("15/10/2026"); // kỳ 15/10 – 14/11 thu ngày 15/10
     expect(rentDueDate("2026-03", "2026-01-31", 20)).toBe("28/02/2026"); // tháng ngắn: đầu kỳ rơi vào tháng 2
-    expect(rentDueDate("2027-01", "2026-10-29", 1, 3)).toBe("29/10/2026"); // thu 3 tháng: thu ngày đầu kỳ 29/10 – 28/01
+    expect(rentDueDate("2026-11", "2026-10-29", 1, 3)).toBe("29/10/2026"); // thu 3 tháng: khóa 2026-11 (tháng 10), thu ngày đầu kỳ 29/10 – 28/01
     expect(rentRange("2026-11", "2026-03-15", 20)).toBe("15/10 – 14/11");
     expect(rentRange("2026-11", "2026-03-01", 20)).toBe("01/10 – 31/10");
   });
@@ -142,19 +142,20 @@ describe("format", () => {
 
   it("phòng thu 3 tháng một lần chỉ thu ở các kỳ cách tháng vào ở đúng bội số của 3", () => {
     const room = { rent: 3_000_000, rent_cycle: 3, move_in_date: "2026-10-29" };
-    expect(isRentPeriod("2026-11", room.move_in_date, 3)).toBe(false);
+    // Khóa kỳ = tháng sau tháng bắt đầu kỳ thuê: vào ở tháng 10/2026 thì kỳ thu là khóa 2026-11, 2027-02, 2027-05
+    expect(isRentPeriod("2026-11", room.move_in_date, 3)).toBe(true);
     expect(isRentPeriod("2026-12", room.move_in_date, 3)).toBe(false);
-    expect(isRentPeriod("2027-01", room.move_in_date, 3)).toBe(true);
-    expect(isRentPeriod("2027-04", room.move_in_date, 3)).toBe(true);
-    expect(isRentPeriod("2026-10", room.move_in_date, 3)).toBe(false); // tháng vào ở chưa thu
-    expect(rentForPeriod(room, "2027-01")).toBe(9_000_000);
+    expect(isRentPeriod("2027-01", room.move_in_date, 3)).toBe(false);
+    expect(isRentPeriod("2027-02", room.move_in_date, 3)).toBe(true);
+    expect(isRentPeriod("2026-10", room.move_in_date, 3)).toBe(false); // trước tháng vào ở
+    expect(rentForPeriod(room, "2027-02")).toBe(9_000_000);
     expect(rentForPeriod(room, "2026-12")).toBe(0);
     // phòng thu mỗi tháng: như trước
     expect(rentForPeriod({ rent: 3_000_000, rent_cycle: 1, move_in_date: "2026-10-29" }, "2026-12")).toBe(3_000_000);
     expect(rentLabel(3)).toBe("Tiền trọ 3 tháng");
     expect(rentLabel(1)).toBe("Tiền trọ");
     // kỳ thuê 3 tháng: 29/10 – 28/1
-    expect(rentRange("2027-01", "2026-10-29", 1, 3)).toBe("29/10 – 28/01");
-    expect(rentRangeFull("2027-02", "2026-08-16", 1, 3)).toBe("16/11/2026 – 15/02/2027");
+    expect(rentRange("2026-11", "2026-10-29", 1, 3)).toBe("29/10 – 28/01");
+    expect(rentRangeFull("2026-12", "2026-08-16", 1, 3)).toBe("16/11/2026 – 15/02/2027");
   });
 });
